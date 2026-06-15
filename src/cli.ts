@@ -93,9 +93,9 @@ function parseSseStream(
 
 // ── Send one JSON-RPC message and stream back events ────────────────────────
 
-async function sendMessage(message: object): Promise<void> {
+async function sendMessage(message: any): Promise<void> {
   try {
-    const response = await http.post('', message, {
+    const response = await http.post(mcpUrl, message, {
       headers: { Accept: 'text/event-stream' },
     });
 
@@ -121,11 +121,24 @@ async function sendMessage(message: object): Promise<void> {
   } catch (err: any) {
     const status = err?.response?.status;
     const body = err?.response?.data;
-    process.stderr.write(
-      `MCP request failed (HTTP ${status ?? 'N/A'}): ${err.message}\n`,
-    );
+    const errMsg = `MCP request failed (HTTP ${status ?? 'N/A'}): ${err.message}`;
+    process.stderr.write(errMsg + '\n');
     if (body && typeof body === 'object') {
       process.stderr.write(JSON.stringify(body) + '\n');
+    }
+
+    // Send a valid JSON-RPC error back so the client doesn't hang
+    if (message && message.id) {
+      process.stdout.write(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: message.id,
+          error: {
+            code: -32603,
+            message: errMsg,
+          },
+        }) + '\n'
+      );
     }
   }
 }
