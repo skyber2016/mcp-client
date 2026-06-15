@@ -1,5 +1,5 @@
 {
-  "name": "@patronus/mcp-client",
+  "name": "@duynh0308/mcp-client",
   "version": "1.0.0",
   "description": "MCP Client SDK for Patronus Knowledge Gateway",
   "main": "dist/index.js",
@@ -13,13 +13,10 @@
   },
   "scripts": {
     "build": "tsc",
-    "dev": "tsc --watch",
-    "prepublishOnly": "pnpm build",
-    "test": "jest",
-    "test:watch": "jest --watch",
-    "test:coverage": "jest --coverage",
-    "lint": "eslint src --ext .ts",
-    "clean": "rimraf dist"
+    "prepare": "npm run build",
+    "start": "node dist/index.js",
+    "start:dev": "tsx src/index.ts",
+    "test": "jest --config jest.config.cjs"
   },
   "keywords": ["mcp", "patronus", "rag", "knowledge-gateway", "sdk", "typescript"],
   "author": "Patronus Team",
