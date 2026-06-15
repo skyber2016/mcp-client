@@ -1,0 +1,8 @@
+src/
+tsconfig.json
+jest.config.js
+.eslintrc*
+**/__tests__/
+*.test.ts
+node_modules/
+.env*
