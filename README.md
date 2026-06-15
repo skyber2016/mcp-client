@@ -1,6 +1,6 @@
-# @patronus/mcp-client
+# @duynh0308/patronus-mcp
 
-[![npm version](https://img.shields.io/npm/v/@patronus/mcp-client.svg)](https://www.npmjs.com/package/@patronus/mcp-client)
+[![npm version](https://img.shields.io/npm/v/@duynh0308/patronus-mcp.svg)](https://www.npmjs.com/package/@duynh0308/patronus-mcp)
 [![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg)](https://opensource.org/licenses/ISC)
 [![Node >=18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org)
 
@@ -23,11 +23,11 @@
 ## Installation
 
 ```bash
-npm install @patronus/mcp-client
+npm install @duynh0308/patronus-mcp
 # or
-pnpm add @patronus/mcp-client
+pnpm add @duynh0308/patronus-mcp
 # or
-yarn add @patronus/mcp-client
+yarn add @duynh0308/patronus-mcp
 ```
 
 **Requirements:** Node.js ≥ 18 (uses native `fetch` for streaming).
@@ -37,7 +37,7 @@ yarn add @patronus/mcp-client
 ## Quick Start
 
 ```typescript
-import { PatronusMcpClient } from '@patronus/mcp-client';
+import { PatronusMcpClient } from '@duynh0308/patronus-mcp';
 
 const client = new PatronusMcpClient({
   serverUrl: 'http://localhost:3000',
@@ -229,7 +229,7 @@ import {
   McpError,             // MCP JSON-RPC error
   NetworkError,         // network/timeout error
   MaxRetriesExceededError, // all retries failed
-} from '@patronus/mcp-client';
+} from '@duynh0308/patronus-mcp';
 
 try {
   await client.listProjects();
@@ -251,7 +251,7 @@ try {
 ## Complete Example
 
 ```typescript
-import { PatronusMcpClient, AuthenticationError } from '@patronus/mcp-client';
+import { PatronusMcpClient, AuthenticationError } from '@duynh0308/patronus-mcp';
 import * as fs from 'fs';
 
 async function main() {

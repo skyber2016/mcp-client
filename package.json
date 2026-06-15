@@ -1,9 +1,13 @@
 {
-  "name": "@patronus/mcp-client",
-  "version": "1.0.0",
+  "name": "@duynh0308/patronus-mcp",
+  "version": "1.0.1",
   "description": "MCP Client SDK for Patronus Knowledge Gateway",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "bin": {
+    "mcp-client": "dist/cli.js",
+    "patronus-mcp": "dist/cli.js"
+  },
   "exports": {
     ".": {
       "require": "./dist/index.js",
@@ -12,6 +16,7 @@
     }
   },
   "scripts": {
+    "prepare": "tsc",
     "build": "tsc",
     "dev": "tsc --watch",
     "prepublishOnly": "pnpm build",
