@@ -65,7 +65,7 @@ if (!pat) {
     process.exit(1);
 }
 const baseUrl = serverUrl.replace(/\/$/, '');
-const mcpUrl = `${baseUrl}/mcp/sse`;
+const mcpUrl = `${baseUrl}/mcp`;
 // ── Axios client ────────────────────────────────────────────────────────────
 const http = axios_1.default.create({
     baseURL: mcpUrl,

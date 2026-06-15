@@ -34,7 +34,7 @@ if (!pat) {
 }
 
 const baseUrl = serverUrl.replace(/\/$/, '');
-const mcpUrl = `${baseUrl}/mcp/sse`;
+const mcpUrl = `${baseUrl}/mcp`;
 
 // ── Axios client ────────────────────────────────────────────────────────────
 
