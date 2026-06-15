@@ -1,5 +1,22 @@
 #!/usr/bin/env node
 "use strict";
+/**
+ * Patronus MCP CLI – Streamable HTTP transport bridge
+ *
+ * Usage:
+ *   patronus-mcp <serverUrl> <pat>
+ *   patronus-mcp http://localhost:3000 patronus_pat_xxxxx
+ *
+ * Environment variables (alternative to positional args):
+ *   PATRONUS_URL  – base URL of the Patronus backend
+ *   PATRONUS_PAT  – Personal Access Token
+ *
+ * Transport: MCP Streamable HTTP
+ *   • Reads JSON-RPC messages from stdin (one per line)
+ *   • POSTs each message to POST /mcp/sse with Accept: text/event-stream
+ *   • Streams SSE events back to stdout (one JSON line per event)
+ *   • Handles initialize / tools/list / tools/call / notifications
+ */
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
     if (k2 === undefined) k2 = k;
     var desc = Object.getOwnPropertyDescriptor(m, k);
@@ -37,102 +54,111 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-const eventsource_1 = __importDefault(require("eventsource"));
 const axios_1 = __importDefault(require("axios"));
 const readline = __importStar(require("readline"));
+// ── Config ─────────────────────────────────────────────────────────────────
 const args = process.argv.slice(2);
 const serverUrl = args[0] || process.env.PATRONUS_URL || 'http://localhost:3000';
 const pat = args[1] || process.env.PATRONUS_PAT;
 if (!pat) {
-    console.error('Error: PAT is required. Pass as 2nd argument or set PATRONUS_PAT env var.');
+    process.stderr.write('Error: PAT is required. Pass as 2nd argument or set PATRONUS_PAT env var.\n');
     process.exit(1);
 }
-// Remove trailing slash
 const baseUrl = serverUrl.replace(/\/$/, '');
-const sseUrl = `${baseUrl}/mcp/sse`;
-const messagesUrl = `${baseUrl}/mcp/messages`;
-let sessionId = null;
-const messageQueue = [];
-// 1. Setup SSE Connection
-const eventSource = new eventsource_1.default(sseUrl, {
+const mcpUrl = `${baseUrl}/mcp/sse`;
+// ── Axios client ────────────────────────────────────────────────────────────
+const http = axios_1.default.create({
+    baseURL: mcpUrl,
     headers: {
-        Authorization: `Bearer ${pat}`
-    }
+        Authorization: `Bearer ${pat}`,
+        'Content-Type': 'application/json',
+    },
+    // Allow large streamed responses
+    responseType: 'stream',
+    // No timeout on streaming requests
+    timeout: 0,
 });
-eventSource.addEventListener('endpoint', (event) => {
+// ── SSE parser ──────────────────────────────────────────────────────────────
+/**
+ * Parse an SSE stream and call onEvent for each complete event.
+ * SSE format:
+ *   event: <name>\n
+ *   data: <json>\n
+ *   \n
+ */
+function parseSseStream(stream, onEvent, onEnd, onError) {
+    let buffer = '';
+    let eventName = 'message';
+    stream.on('data', (chunk) => {
+        buffer += typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? ''; // keep incomplete last line
+        for (const line of lines) {
+            if (line.startsWith('event:')) {
+                eventName = line.slice(6).trim();
+            }
+            else if (line.startsWith('data:')) {
+                const data = line.slice(5).trim();
+                onEvent(eventName, data);
+                eventName = 'message'; // reset after each data line
+            }
+            else if (line === '') {
+                // blank line = end of event block; already emitted above
+            }
+        }
+    });
+    stream.on('end', onEnd);
+    stream.on('error', onError);
+}
+// ── Send one JSON-RPC message and stream back events ────────────────────────
+async function sendMessage(message) {
     try {
-        const uri = event.data;
-        // Extract sessionId from URI if needed, or patronus returns sessionId in endpoint?
-        // Actually, Patronus MCP controller returns a URI string or JSON?
-        // In Phase 5: "Copy sessionId from endpoint event, then: curl -X POST ...?sessionId=<id>"
-        // Standard MCP returns an endpoint URI like `/mcp/messages?sessionId=123`.
-        // Let's just parse the URI from the endpoint event.
-        // In standard MCP, the endpoint event contains the full URL or relative path to post messages to.
-        let endpointUrl = '';
-        if (uri.startsWith('http')) {
-            endpointUrl = uri;
-        }
-        else {
-            // Just extract sessionId from the uri string and construct URL
-            const urlObj = new URL(uri, baseUrl);
-            endpointUrl = urlObj.toString();
-            sessionId = urlObj.searchParams.get('sessionId');
-        }
-        if (!sessionId && uri.includes('sessionId=')) {
-            sessionId = uri.split('sessionId=')[1].split('&')[0];
-        }
-        // Flush queue
-        while (messageQueue.length > 0) {
-            const msg = messageQueue.shift();
-            sendMessage(msg, sessionId);
+        const response = await http.post('', message, {
+            headers: { Accept: 'text/event-stream' },
+        });
+        await new Promise((resolve, reject) => {
+            parseSseStream(response.data, (event, data) => {
+                // Forward each SSE event as a JSON line on stdout
+                try {
+                    const parsed = JSON.parse(data);
+                    process.stdout.write(JSON.stringify(parsed) + '\n');
+                }
+                catch {
+                    // Not JSON (e.g. [DONE] sentinel) – ignore or forward raw
+                    if (data !== '[DONE]') {
+                        process.stdout.write(data + '\n');
+                    }
+                }
+            }, resolve, reject);
+        });
+    }
+    catch (err) {
+        const status = err?.response?.status;
+        const body = err?.response?.data;
+        process.stderr.write(`MCP request failed (HTTP ${status ?? 'N/A'}): ${err.message}\n`);
+        if (body && typeof body === 'object') {
+            process.stderr.write(JSON.stringify(body) + '\n');
         }
     }
-    catch (e) {
-        console.error('Failed to parse endpoint event:', e);
-    }
-});
-eventSource.onmessage = (event) => {
-    // Forward SSE messages to stdout
-    // Must be exactly one JSON string per line
-    if (event.data) {
-        process.stdout.write(event.data + '\n');
-    }
-};
-eventSource.onerror = (err) => {
-    console.error('SSE Connection Error:', err);
-};
-// 2. Setup STDIO reader
+}
+// ── STDIN reader ────────────────────────────────────────────────────────────
 const rl = readline.createInterface({
     input: process.stdin,
     output: process.stdout,
-    terminal: false
+    terminal: false,
 });
-rl.on('line', (line) => {
+rl.on('line', async (line) => {
     if (!line.trim())
         return;
     try {
         const msg = JSON.parse(line);
-        if (sessionId) {
-            sendMessage(msg, sessionId);
-        }
-        else {
-            messageQueue.push(msg);
-        }
+        await sendMessage(msg);
     }
-    catch (e) {
-        console.error('Invalid JSON received on stdin:', line);
+    catch {
+        process.stderr.write(`Invalid JSON received on stdin: ${line}\n`);
     }
 });
-function sendMessage(msg, id) {
-    if (!id)
-        return;
-    axios_1.default.post(`${messagesUrl}?sessionId=${id}`, msg, {
-        headers: {
-            'Authorization': `Bearer ${pat}`,
-            'Content-Type': 'application/json'
-        }
-    }).catch(err => {
-        console.error('Failed to send message to Patronus:', err.message);
-    });
-}
+rl.on('close', () => {
+    process.exit(0);
+});
 //# sourceMappingURL=cli.js.map
